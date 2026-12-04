@@ -42,8 +42,13 @@ BLOCKED = ["博彩", "赌博", "赌场", "网赌", "赌球", "娱乐城", "彩�
            "卖淫", "嫖娼", "楼凤",
            "冰毒", "大麻", "麻古", "摇头丸", "海洛因", "可卡因", "毒品", "吸毒"]
 
+# 第三方改版/破解 App 硬过滤（用户 2026-11-25 定版：第三方改版/破解/无痕版 App 推广不领取；
+# 2026-12-04 审查纠正：葫芦侠《拳皇命运》福利版被 AI 打 87 分误判为 manual_needed，实为改版 App 推广）：
+# 命中任一词直接忽略——不调 AI 评分、不尝试领取、不推送，只记一条 score=0 的 dropped 记录供审查计数。
+MODDED = ["葫芦侠", "福利版", "破解版", "无痕版"]
 
-@register("tg_radar", "wistar", "TG福利雷达：实时监听TG群消息，命中免费福利推送到微信", "1.2.4")
+
+@register("tg_radar", "wistar", "TG福利雷达：实时监听TG群消息，命中免费福利推送到微信", "1.2.5")
 class TgRadar(Star):
     def __init__(self, context: Context, config=None):
         super().__init__(context)
@@ -190,6 +195,7 @@ class TgRadar(Star):
                 "高分（70+）：明确的免费游戏/免费服务/免费 VPS/免费额度/抽奖/赠送，有清楚的领取入口。\n"
                 "低分（30 以下）：只是提问、讨论、晒图、付费广告、需要美国运营商/美国地址/美国支付的福利、地区锁定无法参与的活动。\n"
                 "赌博/博彩/棋牌/真人视讯/体育投注/娱乐城类一律 0 分（即使写着免费赠送/注册送礼）。\n"
+                "第三方改版/破解/无痕版 App（如葫芦侠、福利版、破解版、去广告修改版）一律 0 分，不要当成免费福利。\n"
                 "只回答 JSON：{\"score\": 数字, \"reason\": \"一句话说明是什么福利\"}\n\n消息：\n" + text[:1200]
             )
             resp = await asyncio.wait_for(
@@ -358,6 +364,23 @@ class TgRadar(Star):
                                          "reason": f"黄赌毒硬过滤（命中「{blocked}」），直接忽略",
                                          "src": "",
                                          "verdict": "dropped", "action": "黄赌毒硬过滤（未处理）",
+                                         "text": text[:300]})
+                            self.state["recent_hits"] = hist[-20:]
+                            self._save_state()
+                            return
+                        modded = ""
+                        for w in MODDED:
+                            if w in text:
+                                modded = w
+                                break
+                        if modded:
+                            self.state["hits"] = int(self.state.get("hits", 0)) + 1
+                            hist = self.state.setdefault("recent_hits", [])
+                            hist.append({"ts": int(time.time()), "chat": title, "link": link,
+                                         "score": 0, "rules": rules_score,
+                                         "reason": f"第三方改版硬过滤（命中「{modded}」），直接忽略",
+                                         "src": "",
+                                         "verdict": "dropped", "action": "第三方改版硬过滤（未处理）",
                                          "text": text[:300]})
                             self.state["recent_hits"] = hist[-20:]
                             self._save_state()
